@@ -1,0 +1,10 @@
+[package]
+name = "image-util"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+image = "0.25" # handles PNG/JPEG encode & decode
+
+[build-dependencies]
+cc = "1"
