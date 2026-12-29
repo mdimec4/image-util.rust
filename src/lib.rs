@@ -219,10 +219,6 @@ pub fn grayscale_rust(image: DynamicImage) -> Result<GrayImage, Box<dyn std::err
         "image dimensions are too large",
     ))?;
     let mut raw_bytes_gray = vec![0u8; len_gray];
-
-
-
-
     
     for (src_pix, dst_pix) in rgb.as_raw().chunks_exact(3).zip(raw_bytes_gray.chunks_exact_mut(1)) {
         let r = src_pix[0] as f32;
