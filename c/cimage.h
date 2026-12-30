@@ -19,5 +19,5 @@ void cimage_destroy_ext_buff(CImage* const image);
 
 
 CImage* cimage_clone(const CImage* const inImg);
-CImage* cimage_grayscale_c(const CImage* const image);
+uint8_t cimage_grayscale_into(const CImage* const image, uint8_t* const output);
 #endif

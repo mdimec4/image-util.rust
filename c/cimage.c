@@ -15,7 +15,7 @@ CImage* cimage_create(const uint32_t width, const uint32_t height, const uint8_t
         return NULL;
     }
 
-    img->data = malloc(width * height * channels);
+    img->data = malloc((size_t)width * (size_t)height * (size_t)channels);
     if (!img->data)
     {
         free(img);
@@ -88,38 +88,32 @@ CImage* cimage_clone(const CImage* const inImg)
     return outImg;
 }
 
-CImage* cimage_grayscale_c(const CImage* const image)
+uint8_t cimage_grayscale_into(const CImage* const image, uint8_t* const output)
 {
-    CImage* gray;
     uint32_t stride;
     float r, g, b, v;
 
-    if (!image || !image->data)
-        return NULL;
-
-    if ( image->channels == 1 )
-        return cimage_clone(image);
+    if (!image || !image->data || !output)
+        return 1;
 
     if (image->channels < 3)
-        return NULL;
+        return 1;
 
     stride = image->width * image->channels;
-
-    gray = cimage_create(image->width, image->height, 1);
     
-    for (uint32_t x = 0; x < image->width; x++ )
+    for (uint32_t y = 0; y < image->height; y++ )
     {
-        for (uint32_t y = 0; y < image->height; y++)
+        for (uint32_t x = 0; x < image->width; x++)
         {
             r = image->data[y * stride +  x * image->channels];
             g = image->data[y * stride +  x * image->channels + 1];
             b = image->data[y * stride +  x * image->channels + 2];
 
-            v = (uint32_t) 0.299f * r  + 0.587f * g + 0.114f * b;
+            v = 0.299f * r  + 0.587f * g + 0.114f * b;
 
-            gray->data[y * gray->width + x] = v;
+            output[y * image->width + x] = v;
         }
     }
 
-    return gray;
+    return 0;
 }

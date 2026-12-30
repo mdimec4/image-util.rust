@@ -1,4 +1,6 @@
-use image::{GenericImageView, DynamicImage, RgbImage, RgbaImage, GrayImage};
+use image::{DynamicImage, GrayImage};
+use std::marker::PhantomData;
+
 
 
 #[repr(C)]
@@ -9,196 +11,66 @@ pub struct CImage {
     pub channels: u8,
 }
 
+pub struct CImageView<'a> {
+    image: CImage,
+    _lifetime: PhantomData<&'a [u8]>,
+}
+
+impl<'a> CImageView<'a> {
+    pub fn new(
+        data: &'a mut [u8],
+        width: u32,
+        height: u32,
+        channels: u8,
+    ) -> Self {
+        Self {
+            image: CImage {
+                data: data.as_mut_ptr(),
+                width,
+                height,
+                channels,
+            },
+            _lifetime: PhantomData,
+        }
+    }
+
+    pub fn as_ptr(&self) -> *const CImage {
+        &self.image
+    }
+}
+
 extern "C" {
-    fn cimage_create(width: u32, height: u32, channels: u8) -> *mut CImage;
-    fn cimage_destroy(image: *mut CImage);
-
-    //fn cimage_create_ext_buff(width: u32, height: u32, channels: u8, data: *mut u8) -> *mut CImage;
-    //fn cimage_destroy_ext_buff(image: *mut CImage);
-
-    // fn cimage_clone(in_img: *const CImage) -> *mut CImage;
-    fn cimage_grayscale_c(image: *const CImage) -> *mut CImage;
+    fn cimage_grayscale_into(image: *const CImage, output: *mut u8) -> u8;
 }
 
-fn create(width: u32, height: u32, channels: u8) -> *mut CImage {
-    unsafe {cimage_create(width, height, channels)}
-}
 
-pub fn destroy(image: *mut CImage) {
-    unsafe { cimage_destroy(image) }
-}
-/*
-fn create_ext_buff(width: u32, height: u32, channels: u8, data: *mut u8) -> *mut CImage {
-    unsafe {cimage_create_ext_buff(width, height, channels, data)}
-}
+pub fn grayscale_c(image: &DynamicImage) -> Result<GrayImage, Box<dyn std::error::Error>> {
 
-pub fn destroy_ext_buff(image: *mut CImage) {
-    unsafe { cimage_destroy_ext_buff(image) }
-}
-*/
+    let mut rgb = image.to_rgb8();
 
-pub fn grayscale_c(image: *const CImage) -> *mut CImage {
-    unsafe { cimage_grayscale_c(image) }
-}
+    let (width, height) = rgb.dimensions();
 
-pub fn to_cimage(image: DynamicImage) -> Result<*mut CImage, Box<dyn std::error::Error>>
-{
-    let (width, height) = image.dimensions();
-    let rgb = image.to_rgb8();
+    let view = CImageView::new(
+        rgb.as_mut(),
+        width,
+        height,
+        3,
+    );
 
-    let raw_bytes: &[u8] = rgb.as_raw();
+    let mut output = vec![0u8; width as usize * height as usize];
 
-    let cimage = create(width, height, 3);
-    if cimage.is_null() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "failed to create *CImage",
-        )
-        .into());
-    }
-
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            raw_bytes.as_ptr(),
-            (*cimage).data,
-            raw_bytes.len(),
-        )
-    }
-
-    Ok(cimage)
-}
-
-pub fn to_image_rgb(cimage: *const CImage) -> Result<RgbImage, Box<dyn std::error::Error>> {
-    if cimage.is_null() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "NULL *CImage",
-        )
-        .into());
-    }
-
-    let (width, height, data, channels) = unsafe {
-        ((*cimage).width, (*cimage).height, (*cimage).data, (*cimage).channels)
+    let ok = unsafe {
+        cimage_grayscale_into(view.as_ptr(), output.as_mut_ptr())
     };
-
-    if channels != 3 {
+    if ok != 0 {
         return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "3 channels expected for RGB!",
+            std::io::ErrorKind::InvalidInput,
+            "failed to convert to grayscale",
         )
         .into());
     }
 
-    let len = (channels as usize)
-    .checked_mul(width as usize)
-    .and_then(|n| n.checked_mul(height as usize))
-    .ok_or_else(|| std::io::Error::new(
-        std::io::ErrorKind::InvalidInput,
-        "image dimensions are too large",
-    ))?;
-    let mut raw_bytes = vec![0u8; len];
-
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            data,
-            raw_bytes.as_mut_ptr(),
-            raw_bytes.len(),
-        )
-    }
-
-    let rgb = RgbImage::from_raw(width, height, raw_bytes)
-    .ok_or_else(|| std::io::Error::new(
-        std::io::ErrorKind::InvalidData,
-        "invalid image dimensions or buffer",
-    ))?;
-    Ok(rgb)
-}
-
-pub fn to_image_rgba(cimage: *const CImage) -> Result<RgbaImage, Box<dyn std::error::Error>> {
-    if cimage.is_null() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "NULL *CImage",
-        )
-        .into());
-    }
-
-    let (width, height, data, channels) = unsafe {
-        ((*cimage).width, (*cimage).height, (*cimage).data, (*cimage).channels)
-    };
-
-    if channels != 4 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "4 channels expected for RGBA!",
-        )
-        .into());
-    }
-
-    let len = (channels as usize)
-    .checked_mul(width as usize)
-    .and_then(|n| n.checked_mul(height as usize))
-    .ok_or_else(|| std::io::Error::new(
-        std::io::ErrorKind::InvalidInput,
-        "image dimensions are too large",
-    ))?;
-    let mut raw_bytes = vec![0u8; len];
-
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            data,
-            raw_bytes.as_mut_ptr(),
-            raw_bytes.len(),
-        )
-    }
-
-    let rgba = RgbaImage::from_raw(width, height, raw_bytes)
-    .ok_or_else(|| std::io::Error::new(
-        std::io::ErrorKind::InvalidData,
-        "invalid image dimensions or buffer",
-    ))?;
-    Ok(rgba)
-}
-
-pub fn to_image_gray(cimage: *const CImage) -> Result<GrayImage, Box<dyn std::error::Error>> {
-    if cimage.is_null() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "NULL *CImage",
-        )
-        .into());
-    }
-
-    let (width, height, data, channels) = unsafe {
-        ((*cimage).width, (*cimage).height, (*cimage).data, (*cimage).channels)
-    };
-
-    if channels != 1 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "1 channel expected for Gray Image!",
-        )
-        .into());
-    }
-
-    let len = (channels as usize)
-    .checked_mul(width as usize)
-    .and_then(|n| n.checked_mul(height as usize))
-    .ok_or_else(|| std::io::Error::new(
-        std::io::ErrorKind::InvalidInput,
-        "image dimensions are too large",
-    ))?;
-    let mut raw_bytes = vec![0u8; len];
-
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            data,
-            raw_bytes.as_mut_ptr(),
-            raw_bytes.len(),
-        )
-    }
-
-    let gray = GrayImage::from_raw(width, height, raw_bytes)
+    let gray = GrayImage::from_raw(width, height, output)
     .ok_or_else(|| std::io::Error::new(
         std::io::ErrorKind::InvalidData,
         "invalid image dimensions or buffer",
@@ -206,10 +78,12 @@ pub fn to_image_gray(cimage: *const CImage) -> Result<GrayImage, Box<dyn std::er
     Ok(gray)
 }
 
-pub fn grayscale_rust(image: DynamicImage) -> Result<GrayImage, Box<dyn std::error::Error>> {
+pub fn grayscale_rust(image: &DynamicImage) -> Result<GrayImage, Box<dyn std::error::Error>> {
 
-    let (width, height) = image.dimensions();
+
     let rgb = image.to_rgb8();
+
+    let (width, height) = rgb.dimensions();
 
 
     let len_gray = (width as usize)

@@ -1,5 +1,5 @@
 use image::ImageReader;
-use image_util::{destroy, grayscale_c, grayscale_rust, to_cimage, to_image_gray};
+use image_util::{grayscale_c, grayscale_rust};
 use std::{
     error::Error,
     hint::black_box,
@@ -17,20 +17,13 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        let cimage = to_cimage(image.clone())?;
-        let cimage_gray = grayscale_c(cimage);
-
-        let gray_result = to_image_gray(cimage_gray);
-        destroy(cimage_gray);
-        destroy(cimage);
-
-        black_box(gray_result?);
+        black_box(grayscale_c(&image)?);
     }
     let c_elapsed = start.elapsed();
 
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        black_box(grayscale_rust(image.clone())?);
+        black_box(grayscale_rust(&image)?);
     }
     let rust_elapsed = start.elapsed();
 
